@@ -248,3 +248,12 @@ This project is licensed under the **MIT License**.
 * Open-source contributors
 
 ---
+
+## Adaptive coach, insights and security (upgrade)
+
+- **Adaptive tempo** (`coach.AdaptiveBpmController`): smooths recent sync-accuracy readings, slows down on sustained low accuracy, speeds up only while below the session target, and never leaves 40-120 BPM.
+- **Clinician insights** (`GET /api/patient/<id>/insights`, assigned clinician only): rule-based observations, flags (declining accuracy, low adherence, inactivity) and suggestions. Optionally narrated by an LLM tool-calling agent; the rules always produce the flags, so the LLM cannot invent or hide one. Only a de-identified numbers-only snapshot is ever sent to a model. Decision support for clinician review, not a diagnosis.
+- **Free / local LLM** (optional, see `.env.example`): `LLM_PROVIDER` = `ollama` (local, data never leaves your machine), `groq`, `gemini` or `openrouter`. Unset = rule-based summary.
+- **Security hardening**: CSRF protection on all state-changing requests (forms and `fetch`), login throttling (5 failures / 15 min), session rotation on login, secure cookie flags, security headers, `no-store` on health-data API responses, and no hardcoded session secret (random key + warning if `SECRET_KEY` is unset).
+
+Run the tests: `pip install -r requirements.txt -r requirements-dev.txt && python -m pytest`

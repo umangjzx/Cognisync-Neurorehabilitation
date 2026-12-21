@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}CogniSync - AI-Powered Stroke and Parkinson’s Rehabilitation{% endblock %}</title>
     
     <!-- Bootstrap CSS with Replit theme -->
@@ -75,6 +76,37 @@
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
+    <!-- CSRF: send the token with every same-origin state-changing request -->
+    <script>
+    (function () {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        var token = meta && meta.content;
+        if (!token) return;
+        var nativeFetch = window.fetch;
+        window.fetch = function (input, init) {
+            init = init || {};
+            var method = (init.method || (input && input.method) || 'GET').toUpperCase();
+            var url = typeof input === 'string' ? input : (input && input.url) || '';
+            var sameOrigin = !/^[a-z][a-z0-9+.-]*:/i.test(url) || url.indexOf(location.origin) === 0;
+            if (['GET', 'HEAD', 'OPTIONS'].indexOf(method) === -1 && sameOrigin) {
+                var headers = new Headers(init.headers || (input && input.headers) || {});
+                headers.set('X-CSRF-Token', token);
+                init.headers = headers;
+            }
+            return nativeFetch.call(this, input, init);
+        };
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('form').forEach(function (form) {
+                if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+                if (form.querySelector('input[name="csrf_token"]')) return;
+                var input = document.createElement('input');
+                input.type = 'hidden'; input.name = 'csrf_token'; input.value = token;
+                form.appendChild(input);
+            });
+        });
+    })();
+    </script>
+
     <!-- Custom Dropdown Enhancement -->
     <script src="{{ url_for('static', filename='js/dropdown.js') }}"></script>
     

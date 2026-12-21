@@ -1,5 +1,6 @@
 from flask import render_template, request, redirect, url_for, session, flash, jsonify
-from app import app, db
+from app import app, db, throttle
+from coach import AdaptiveBpmController, InsightsAgent, build_snapshot
 from models import User, PatientProfile, ClinicianProfile, TherapySession, SessionMetrics, BaselineAssessment
 from datetime import datetime, timedelta
 import logging
@@ -90,9 +91,20 @@ def login():
     username = request.form.get('username', '')
     password = request.form.get('password', '')
 
+    # Throttle repeated failures per client + username (brute-force protection).
+    throttle_key = f"{request.remote_addr}|{username.lower()}"
+    if throttle.is_locked(throttle_key):
+        flash('Too many failed attempts. Please wait a few minutes and try again.', 'error')
+        return redirect(url_for('index'))
+
     user = User.query.filter_by(username=username).first()
 
     if user and user.check_password(password):
+        throttle.reset(throttle_key)
+        csrf_value = session.get('_csrf')
+        session.clear()  # new session on login prevents session fixation
+        if csrf_value:
+            session['_csrf'] = csrf_value
         session['user_id'] = user.id
         session['user_type'] = user.user_type
         flash(f'Welcome back, {user.first_name}!', 'success')
@@ -102,6 +114,7 @@ def login():
         else:
             return redirect(url_for('clinician_dashboard'))
     else:
+        throttle.record_failure(throttle_key)
         flash('Invalid username or password', 'error')
         return redirect(url_for('index'))
 
@@ -265,6 +278,10 @@ def session_view(session_id):
 
     return render_template('session.html', therapy_session=therapy_session)
 
+bpm_controller = AdaptiveBpmController()
+insights_agent = InsightsAgent()
+
+
 def _record_session_metric(session_id, data):
     """Store one real-time metric for a session the current patient owns."""
     therapy_session = db.session.get(TherapySession, session_id)
@@ -288,21 +305,20 @@ def _record_session_metric(session_id, data):
         )
         db.session.add(metric)
 
-        # Calculate BPM adjustment based on accuracy
-        adjustment_bpm = current_bpm
-        if sync_accuracy < 70:  # If accuracy is low, slow down slightly
-            adjustment_bpm = max(current_bpm - 2, 40)
-        elif sync_accuracy > 90:  # If accuracy is high, speed up slightly
-            adjustment_bpm = min(current_bpm + 1, 120)
-
-        if adjustment_bpm != current_bpm:
-            metric.adjustment_made = True
+        # Adaptive tempo: smoothed over recent readings and capped at the session target.
+        recent = [m.sync_accuracy for m in (SessionMetrics.query
+                  .filter(SessionMetrics.session_id == session_id, SessionMetrics.sync_accuracy.isnot(None))
+                  .order_by(SessionMetrics.timestamp.desc()).limit(4).all())][::-1]
+        decision = bpm_controller.decide(current_bpm, sync_accuracy, recent, therapy_session.target_bpm)
+        adjustment_bpm = decision.bpm
+        metric.adjustment_made = decision.changed
 
         db.session.commit()
 
         return jsonify({
             'adjusted_bpm': adjustment_bpm,
-            'sync_accuracy': sync_accuracy
+            'sync_accuracy': sync_accuracy,
+            'reason': decision.reason
         })
 
     except Exception as e:
@@ -735,3 +751,14 @@ def predict_progress_api():
     if result.get('prediction') is None:
         return jsonify({'patient_id': patient_id, 'error': result.get('error', 'No data available')})
     return jsonify(result)
+
+@app.route('/api/patient/<int:patient_id>/insights')
+def patient_insights_api(patient_id):
+    """Clinician-facing progress insights (rule-based, optionally narrated by an LLM)."""
+    profile, err = _authorized_patient_profile(patient_id)
+    if err:
+        return err
+    if session.get('user_type') != 'clinician':
+        return jsonify({'error': 'Insights are available to the assigned clinician only'}), 403
+    snapshot = build_snapshot(profile, TherapySession.query.filter_by(patient_id=patient_id).all())
+    return jsonify(insights_agent.summarize(snapshot))
