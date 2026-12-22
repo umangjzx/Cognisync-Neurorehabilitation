@@ -165,6 +165,54 @@ Real-time interactive:
 
 ## **🏗 Architecture**
 
+### **System Diagram**
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>Jinja2 templates + Tone.js + Chart.js"]
+    subgraph flask["Flask app"]
+        Routes["routes.py<br/>pages and JSON API"]
+        Security["security.py<br/>CSRF, login throttle, headers"]
+        Coach["coach.py<br/>AdaptiveBpmController<br/>InsightsAgent"]
+        Beat["beat_generator.py<br/>BeatGenerator"]
+        Models["models.py<br/>SQLAlchemy models"]
+        Predict["ml/predict.py<br/>progress prediction"]
+        LLMClient["llm.py<br/>chat client"]
+    end
+    DB[("DATABASE_URL<br/>default SQLite neurobeat.db")]
+    Pkl[("ml/model.pkl")]
+    LLM["Optional LLM provider<br/>ollama, groq, gemini, openrouter"]
+
+    Browser -->|"HTTP"| Security
+    Security --> Routes
+    Routes --> Models
+    Models --> DB
+    Routes -->|"session start"| Beat
+    Routes -->|"session update"| Coach
+    Routes -->|"/api/predict_progress"| Predict
+    Predict -->|"reads baseline_assessments"| DB
+    Predict --> Pkl
+    Routes -->|"/api/patient/id/insights"| Coach
+    Coach --> LLMClient
+    LLMClient -.->|"only if LLM_PROVIDER is set"| LLM
+```
+
+```mermaid
+erDiagram
+    User ||--o| PatientProfile : "user_id"
+    User ||--o| ClinicianProfile : "user_id"
+    User ||--o{ PatientProfile : "assigned_clinician_id"
+    PatientProfile ||--o{ TherapySession : "patient_id"
+    PatientProfile ||--o{ BaselineAssessment : "patient_id"
+    TherapySession ||--o{ SessionMetrics : "session_id"
+```
+
+* **Pages and API**: `routes.py` (login, dashboards, `/session/*`, `/baseline/assessment`, `/api/*`)
+* **Security middleware**: `security.py` (wired in `app.py` through `init_security`)
+* **Adaptive tempo and insights**: `coach.py`, with the optional model client in `llm.py`
+* **Beat generation**: `beat_generator.py` (server side), `static/js/audio.js` (browser audio)
+* **Data models**: `models.py`; **progress prediction**: `ml/` (`predict.py`, `train.py`, `model.pkl`)
+
 ### **Data Models**
 
 * **Users** (Clinician/Patient)
