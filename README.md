@@ -73,8 +73,8 @@ Ensure you have:
 ### **1. Clone the Repository**
 
 ```bash
-git clone https://github.com/umangjzx/Cognisync-Neurorehabilitaion.git
-cd Cognisync-Neurorehabilitaion
+git clone https://github.com/umangjzx/Cognisync-Neurorehabilitation.git
+cd Cognisync-Neurorehabilitation
 ```
 
 ### **2. Install Dependencies**
@@ -234,11 +234,13 @@ erDiagram
 
 ```python
 # SQLite (Default)
-DATABASE_URL = "sqlite:///database.db"
+DATABASE_URL = "sqlite:///neurobeat.db"  # app.py default (stored under Flask's instance/ folder)
 
 # PostgreSQL (Production)
 DATABASE_URL="postgresql://user:password@host/dbname"
 ```
+
+> **Note:** `ml/predict.py` (and `ml/train.py`) open `instance/neurobeat.db` directly via `sqlite3` and ignore `DATABASE_URL`. If you point the web app at PostgreSQL, the ML progress prediction/training still reads the local SQLite file.
 
 ### Environment Variables
 
