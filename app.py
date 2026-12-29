@@ -44,3 +44,6 @@ with app.app_context():
     import models  # noqa: F401
     db.create_all()
     logging.info("Database tables created successfully")
+
+# Register the routes here too, so `flask run` (which loads app.py) serves the whole site.
+import routes  # noqa: E402,F401

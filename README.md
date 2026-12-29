@@ -93,7 +93,7 @@ export SECRET_KEY="your-secret-key"
 ### **4. Initialize the Database**
 
 ```bash
-python app.py
+python main.py
 ```
 
 ### **5. Run the Application**
